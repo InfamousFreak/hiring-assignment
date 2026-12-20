@@ -39,6 +39,19 @@ python -m crashcat add data/reports-week3.txt
 python -m crashcat add data/reports-week4.txt
 ```
 
+## Directories: the repo pushed here is just one folder of the 3 in my root, this repo pushed here was solely crash-report-categoriser, in the same dircetory I also had friend folder 
+  
+  sample-data (zip file extracted) 
+    - crash-report-categoriser
+      - data
+        - labelled-sample.txt
+        - reports week 1
+        - reports week 2
+        - reports week 3
+        - reports week 4
+        - pdf file of the assignment
+
+
 After each file it prints how many reports were added, how many were duplicates
 and how many were invalid, then every issue in order of importance. Several
 files can also be given to one `add`; the output follows each file in turn.
