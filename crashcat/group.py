@@ -94,6 +94,15 @@ class Grouper:
                 self._history.add(new.frames, report.release)
         return [self._place(new) for new in signatures]
 
+    def restore(self, trace: str, release: str, issue: str) -> None:
+        """Relearn a report that was placed in an earlier run."""
+        old = signature(trace)
+        if old.in_app:
+            self._history.add(old.frames, release)
+        if old.key not in self._by_key:
+            self._by_key[old.key] = issue
+            self._known.append((old, issue))
+
     def assign(self, trace: str) -> str:
         """Return the issue ID for one trace, with no release information."""
         return self._place(signature(trace))
