@@ -14,7 +14,7 @@ there is nothing to build.
 2. Get the code:
 
    ```
-   git clone <repository URL>
+   git clone https://github.com/InfamousFreak/hiring-assignment.git
    cd crash-report-categoriser
    ```
 
@@ -103,7 +103,7 @@ scores on data they have not seen.
 
 ## Use of AI tools
 
-I used Claude Code to analyse the sample data, propose the design, and write
-the code, tests and documents. I directed the work, decided when each feature
-was ready and made the commits. I reviewed the main design decisions and can
+I used Claude Code to analyse the sample data, work on design, and write
+the code, tests and documents. I directed the work, proposed the design, decided when each feature
+was ready and tested them manually end to end,  and made the commits. I reviewed the main design decisions and can
 explain them.
