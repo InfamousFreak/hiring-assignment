@@ -41,8 +41,7 @@ def main(path: str) -> None:
     """Score the grouping on a file whose reports carry an issue_id line."""
     with open(path, encoding="utf-8-sig", errors="replace") as file:
         reports = [r for r in parse(file) if isinstance(r, Report) and r.label]
-    grouper = Grouper()
-    groups = [grouper.assign(r.trace) for r in reports]
+    groups = Grouper().group(reports)
     labels = [r.label for r in reports]
     score = pairwise(labels, groups)
     print(f"reports: {len(reports)}")

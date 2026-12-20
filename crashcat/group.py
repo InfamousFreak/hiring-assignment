@@ -7,9 +7,20 @@ it is derived from the first signature seen for it, and issues are never merged.
 import hashlib
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 
+from .parser import Report
+from .releases import ReleaseHistory
 from .trace import parse_trace
+
+# Different ways the same unhandled null is reported. Kotlin's requireNotNull()
+# and checkNotNull() throw the last two.
+_NULL_FAILURES = {
+    ("java.lang.NullPointerException", None),
+    ("java.lang.IllegalArgumentException", "Required value was null."),
+    ("java.lang.IllegalStateException", "Required value was null."),
+}
 
 
 @dataclass(frozen=True)
@@ -68,23 +79,58 @@ def message_template(message: str) -> str:
 class Grouper:
     def __init__(self) -> None:
         self._by_key: dict[tuple, str] = {}
-        self._known: dict[str, list[tuple[Signature, str]]] = {}  # by error type
+        self._known: list[tuple[Signature, str]] = []
+        self._history = ReleaseHistory()
+
+    def group(self, reports: Sequence[Report]) -> list[str]:
+        """Return the issue ID of each report in one file.
+
+        All releases are recorded before any report is placed, so the order of
+        reports in a file does not hide that a method has been replaced.
+        """
+        signatures = [signature(r.trace) for r in reports]
+        for new, report in zip(signatures, reports):
+            if new.in_app:
+                self._history.add(new.frames, report.release)
+        return [self._place(new) for new in signatures]
 
     def assign(self, trace: str) -> str:
-        """Return the ID of the issue this stack trace belongs to."""
-        new = signature(trace)
+        """Return the issue ID for one trace, with no release information."""
+        return self._place(signature(trace))
+
+    def _place(self, new: Signature) -> str:
         issue = self._by_key.get(new.key)
         if issue is None:
             issue = self._related(new) or _issue_id(new)
             self._by_key[new.key] = issue
-            self._known.setdefault(new.error, []).append((new, issue))
+            self._known.append((new, issue))
         return issue
 
     def _related(self, new: Signature) -> str | None:
-        for old, issue in self._known.get(new.error, []):
-            if _same_failure_by_another_route(old, new):
+        for old, issue in self._known:
+            if (_same_failure_by_another_route(old, new)
+                    or self._successor(old, new)):
                 return issue
         return None
+
+    def _successor(self, old: Signature, new: Signature) -> bool:
+        """Is `new` what `old` turned into in a later release?"""
+        if not (old.in_app and new.in_app):
+            return False
+        if old.frames == new.frames:
+            return (_is_null_failure(old) and _is_null_failure(new)
+                    and old.error != new.error)
+        if (old.error, old.message) != (new.error, new.message):
+            return False
+        gone = [f for f in old.frames if f not in new.frames]
+        added = [f for f in new.frames if f not in old.frames]
+        if not self._history.replaced(gone, added):
+            return False
+        # A rename leaves the other methods as they were. A move to another
+        # package changes every name, but not the class and method parts.
+        kept = [f for f in old.frames if f not in gone]
+        return (bool(kept) and kept == [f for f in new.frames if f not in added]
+                or _short_names(old.frames) == _short_names(new.frames))
 
 
 def _same_failure_by_another_route(a: Signature, b: Signature) -> bool:
@@ -96,11 +142,21 @@ def _same_failure_by_another_route(a: Signature, b: Signature) -> bool:
     """
     return (
         a.in_app and b.in_app
+        and a.error == b.error
         and a.message == b.message
         and a.frames[0] != b.frames[0]
         and a.failing_class == b.failing_class
         and bool(set(a.frames[1:]) & set(b.frames[1:]))
     )
+
+
+def _is_null_failure(s: Signature) -> bool:
+    return any(s.error == error and message in (None, s.message)
+               for error, message in _NULL_FAILURES)
+
+
+def _short_names(frames: tuple[str, ...]) -> list[list[str]]:
+    return [frame.split(".")[-2:] for frame in frames]
 
 
 def _issue_id(first: Signature) -> str:
