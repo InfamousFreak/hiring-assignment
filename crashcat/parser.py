@@ -93,11 +93,13 @@ def _parse_block(block: list[str]) -> Iterator[Report | Invalid]:
 
 
 def _parse_time(text: str) -> datetime | None:
-    """Parse an ISO 8601 date-time; a time without a zone is taken as UTC."""
+    """Parse an ISO 8601 date-time into UTC; no zone means UTC already."""
     if "T" not in text:
         return None
     try:
         time = datetime.fromisoformat(text)
-    except ValueError:
+        if not time.tzinfo:
+            time = time.replace(tzinfo=timezone.utc)
+        return time.astimezone(timezone.utc)
+    except (ValueError, OverflowError):  # overflow: year 1 east of Greenwich
         return None
-    return time if time.tzinfo else time.replace(tzinfo=timezone.utc)

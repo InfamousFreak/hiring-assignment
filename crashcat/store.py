@@ -6,7 +6,7 @@ statuses are worked out from those rows, so they cannot drift apart.
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 
 from .group import Grouper
 from .parser import Invalid, Report, parse
@@ -181,7 +181,6 @@ def _status(first_time: bool, in_current: bool, in_previous: bool) -> str:
 
 
 def _row(report: Report, file: int, issue: str) -> tuple:
-    # Times are stored in UTC so that sorting the text sorts the times.
-    time = report.time.astimezone(timezone.utc).isoformat()
-    return (report.id, file, issue, time, report.release, report.user,
+    # The parser gives UTC, so sorting this text sorts the times.
+    return (report.id, file, issue, report.time.isoformat(), report.release, report.user,
             report.device, report.crashed, report.trace)

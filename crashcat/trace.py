@@ -12,8 +12,13 @@ _LIBRARY_PREFIXES = (
     "dalvik.", "java.", "javax.", "kotlin.", "kotlinx.", "libcore.",
     "okhttp3.", "okio.", "retrofit2.", "sun.", "com.squareup.",
 )
+# A message past this length adds nothing and makes pattern matching crawl.
+_MESSAGE_LIMIT = 500
 _FRAME = re.compile(r"\s*at ([^\s(]+)\([^)]*\)")
-_EXCEPTION = re.compile(r"([\w$]+(?:\.[\w$]+)+)(?::\s?(.*))?")
+# A dotted class name, or a bare one that says it is an error.
+_EXCEPTION = re.compile(
+    r"([\w$.]*(?:Exception|Error|Throwable)|[\w$]+(?:\.[\w$]+)+)(?::\s?(.*))?")
+_UNNAMED = "UnknownError"  # for a trace that starts straight at its frames
 # Compiler-made parts of a name: lambda numbers, generated class suffixes.
 _GENERATED = re.compile(r"\$+(?:\d+|lambda\$?\d*)(?=\$|\.|$)")
 
@@ -53,8 +58,9 @@ def parse_trace(text: str) -> list[ExceptionInfo]:
 
         frame = _FRAME.match(line)
         if frame:
-            if chain:
-                chain[-1][2].append(_GENERATED.sub("", frame[1]))
+            if not chain:
+                chain.append((_UNNAMED, "", []))
+            chain[-1][2].append(_GENERATED.sub("", frame[1]))
             continue
         is_cause = stripped.startswith("Caused by: ")
         if is_cause or not chain:
@@ -66,4 +72,5 @@ def parse_trace(text: str) -> list[ExceptionInfo]:
             # A message that runs over several lines.
             kind, message, frames = chain[-1]
             chain[-1] = (kind, f"{message}\n{stripped}", frames)
-    return [ExceptionInfo(k, m, tuple(f)) for k, m, f in chain]
+    return [ExceptionInfo(k, m[:_MESSAGE_LIMIT], tuple(f))
+            for k, m, f in chain] or [ExceptionInfo(_UNNAMED, "", ())]

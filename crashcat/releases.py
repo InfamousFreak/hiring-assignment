@@ -13,9 +13,17 @@ from collections.abc import Iterable
 _NOISE_SHARE = 0.02
 
 
-def release_order(release: str) -> tuple[int, ...]:
-    """'4.10.0' sorts after '4.9.1'."""
-    return tuple(int(number) for number in re.findall(r"\d+", release))
+Order = tuple[tuple[int, str], ...]
+
+
+def release_order(release: str) -> Order:
+    """'4.10.0' sorts after '4.9.1'.
+
+    Numbers are compared by length and then digits, not converted, because
+    Python refuses to convert a very long run of digits.
+    """
+    numbers = (n.lstrip("0") for n in re.findall(r"\d+", release))
+    return tuple((len(n), n) for n in numbers)
 
 
 class ReleaseHistory:
@@ -36,7 +44,7 @@ class ReleaseHistory:
             return False
         return max(map(max, ends)) < min(map(min, starts))
 
-    def _releases(self, frame: str) -> list[tuple[int, ...]]:
+    def _releases(self, frame: str) -> list[Order]:
         counts = self._seen.get(frame, Counter())
         floor = _NOISE_SHARE * counts.total()
         return [release for release, n in counts.items() if n >= floor]
