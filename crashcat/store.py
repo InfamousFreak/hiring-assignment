@@ -10,7 +10,9 @@ from datetime import datetime, timezone
 
 from .group import Grouper
 from .parser import Invalid, Report, parse
+from .rank import harm
 from .releases import release_order
+from .title import titles
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS files (number INTEGER PRIMARY KEY, name TEXT);
@@ -34,6 +36,7 @@ class Summary:
 @dataclass(frozen=True)
 class Issue:
     id: str
+    title: str
     status: str  # new, ongoing, back or quiet
     reports: int
     users: int
@@ -41,6 +44,13 @@ class Issue:
     last_seen: datetime
     releases: list[str]
     example: str  # stack trace of the latest report
+    current_reports: int  # this and the next two: the latest file only
+    current_users: int
+    current_crashed_users: int
+
+    @property
+    def harm(self) -> float:
+        return harm(self.current_users, self.current_crashed_users)
 
 
 class Store:
@@ -91,7 +101,11 @@ class Store:
         return self._db.execute("SELECT COUNT(*) FROM files").fetchone()[0]
 
     def issues(self) -> list[Issue]:
-        """Every issue, with totals over all files and its latest status."""
+        """Every issue, most harmful now first.
+
+        Counts and dates cover all files. Status and ranking follow the latest
+        one, so quiet issues come last, those that hurt most people first.
+        """
         latest = self.file_count()
         releases: dict[str, list[str]] = {}
         for issue, release in self._db.execute(
@@ -101,23 +115,35 @@ class Store:
         rows = self._db.execute(
             """SELECT issue, COUNT(*), COUNT(DISTINCT user),
                       MIN(time), MAX(time), MIN(file),
-                      MAX(file = :latest), MAX(file = :latest - 1)
+                      MAX(file = :latest), MAX(file = :latest - 1),
+                      SUM(file = :latest),
+                      COUNT(DISTINCT CASE WHEN file = :latest THEN user END),
+                      COUNT(DISTINCT CASE WHEN file = :latest AND crashed
+                                          THEN user END)
                FROM reports GROUP BY issue ORDER BY issue""",
             {"latest": latest}).fetchall()
-        return [
+        examples = {row[0]: self._latest_trace(row[0]) for row in rows}
+        names = titles(examples)
+        found = [
             Issue(
                 id=issue,
+                title=names[issue],
                 status=_status(first_file == latest, current, previous),
                 reports=count,
                 users=users,
                 first_seen=datetime.fromisoformat(first),
                 last_seen=datetime.fromisoformat(last),
                 releases=sorted(releases[issue], key=release_order),
-                example=self._latest_trace(issue),
+                example=examples[issue],
+                current_reports=now,
+                current_users=now_users,
+                current_crashed_users=now_crashed,
             )
-            for issue, count, users, first, last, first_file, current, previous
-            in rows
+            for (issue, count, users, first, last, first_file, current,
+                 previous, now, now_users, now_crashed) in rows
         ]
+        return sorted(found, key=lambda i: (
+            -i.harm, -i.current_reports, -i.users, -i.reports, i.id))
 
     def reports(self, issue: str) -> list[Report]:
         """All reports of one issue, oldest first."""

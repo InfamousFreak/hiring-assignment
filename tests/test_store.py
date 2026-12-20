@@ -20,7 +20,9 @@ def block(report_id, error, frame, user="u_1", release="4.1.0",
     return "\n".join(lines) + "\n"
 
 
-class StoreTest(unittest.TestCase):
+class StoreCase(unittest.TestCase):
+    """A store in a temporary folder, shared by the tests that need one."""
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -40,6 +42,8 @@ class StoreTest(unittest.TestCase):
     def statuses(self):
         return {issue.id: issue.status for issue in self.store.issues()}
 
+
+class StoreTest(StoreCase):
     def test_statuses_follow_the_assignment_example(self):
         weeks = [
             [block("r_01", *MOOD)],
