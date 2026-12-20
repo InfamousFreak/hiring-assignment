@@ -15,7 +15,7 @@ there is nothing to build.
 
    ```
    git clone https://github.com/InfamousFreak/hiring-assignment.git
-   cd crash-report-categoriser
+   cd hiring-assignment
    ```
 
 3. Check the version with `python --version`. On macOS and Linux the command
@@ -57,6 +57,22 @@ files can also be given to one `add`; the output follows each file in turn.
 State is kept between runs in `crashcat.db` in the current folder. To keep it
 somewhere else, put `--db PATH` before the command:
 `python -m crashcat --db other.db list`.
+
+### Web page
+
+The same program can be used in a browser, with the same saved state:
+
+```
+python -m crashcat serve
+```
+
+Open <http://127.0.0.1:8765>, choose **Add weekly files**, and pick one week or
+several. Several are read in name order. The page shows the summary for each
+file added there and the ranked issues. Click an issue for its stack trace and
+all its reports. **Reset** clears the state. Press Ctrl+C in the terminal to
+stop; `--port` picks another port.
+
+The page is served to your own computer only.
 
 ## Test
 

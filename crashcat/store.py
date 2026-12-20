@@ -58,6 +58,7 @@ class Store:
         self._db = sqlite3.connect(path)
         self._db.executescript(_SCHEMA)
         self._load_grouper()
+        self._seen_version = self._data_version()
 
     def close(self) -> None:
         self._db.close()
@@ -69,8 +70,12 @@ class Store:
             self._db.execute("DELETE FROM files")
         self._load_grouper()
 
-    def add_file(self, path: str) -> Summary:
+    def add_file(self, path: str, name: str | None = None) -> Summary:
         """Read one weekly file. Either all of it is stored or none of it."""
+        # The web server stays open while the command line may add files.
+        if self._data_version() != self._seen_version:
+            self._load_grouper()
+            self._seen_version = self._data_version()
         fresh: dict[str, Report] = {}
         duplicates = invalid = 0
         with open(path, encoding="utf-8-sig", errors="replace") as lines:
@@ -88,7 +93,7 @@ class Store:
             with self._db:
                 number = self.file_count() + 1
                 self._db.execute(
-                    "INSERT INTO files VALUES (?, ?)", (number, str(path)))
+                    "INSERT INTO files VALUES (?, ?)", (number, name or str(path)))
                 self._db.executemany(
                     "INSERT INTO reports VALUES (?,?,?,?,?,?,?,?,?)",
                     [_row(r, number, i) for r, i in zip(reports, issues)])
@@ -155,6 +160,10 @@ class Store:
                    bool(crashed), trace)
             for id, time, release, user, device, crashed, trace in rows
         ]
+
+    def _data_version(self) -> int:
+        """Changes when another connection writes to the database."""
+        return self._db.execute("PRAGMA data_version").fetchone()[0]
 
     def _load_grouper(self) -> None:
         self._grouper = Grouper()

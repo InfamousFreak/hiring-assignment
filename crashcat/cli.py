@@ -6,6 +6,7 @@ import sys
 
 from .parser import Report
 from .store import Issue, Store
+from .web import serve
 
 _DEFAULT_DB = "crashcat.db"
 _SAMPLE = 10  # reports listed by 'show'; 'reports' lists them all
@@ -49,6 +50,8 @@ def _arguments() -> argparse.ArgumentParser:
     reports.add_argument(
         "--traces", action="store_true", help="include each stack trace")
     command("reset", _reset, "forget every file read so far")
+    command("serve", _serve, "open a web page on this computer").add_argument(
+        "--port", type=int, default=8765)
     return parser
 
 
@@ -109,6 +112,11 @@ def _reports(store: Store, args) -> int:
 def _reset(store: Store, args) -> int:
     store.reset()
     print("Forgot every file. The next one starts from scratch.")
+    return 0
+
+
+def _serve(store: Store, args) -> int:
+    serve(store, args.port)
     return 0
 
 
